@@ -1820,11 +1820,15 @@ function crearAutocomplete(input) {
     if (valor.length < 1) { list.classList.remove('visible'); return; }
     const sugerencias = await obtenerSugerencias(valor);
     if (sugerencias.length === 0) { list.classList.remove('visible'); return; }
-    list.innerHTML = sugerencias.map(s => `<div class="autocomplete-item" data-nombre="${s.nombre}">${s.nombre}</div>`).join('');
-    list.classList.add('visible');
-    list.querySelectorAll('.autocomplete-item').forEach(item => {
+    list.replaceChildren(...sugerencias.map(s => {
+      const item = document.createElement('div');
+      item.className = 'autocomplete-item';
+      item.dataset.nombre = s.nombre;
+      item.textContent = s.nombre;
       item.addEventListener('click', () => { input.value = item.dataset.nombre; list.classList.remove('visible'); });
-    });
+      return item;
+    }));
+    list.classList.add('visible');
   });
   input.addEventListener('blur', () => setTimeout(() => list.classList.remove('visible'), 200));
   input.addEventListener('focus', () => { if (input.value.trim().length >= 1) input.dispatchEvent(new Event('input')); });
@@ -2118,24 +2122,55 @@ function descargarJSONLiviano() {
 
 function compartirCatbox() {
   conGuardarNombres(async () => {
-    const json = exportarJSONLiviano(); if (!json) return;
-    const blob = new Blob([JSON.stringify(json)], { type: 'application/json' }); const fd = new FormData();
-    fd.append('reqtype', 'fileupload'); fd.append('fileToUpload', blob, 'asign.json');
-    const r = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd });
-    const url = await r.text(); const file = url.split('/').pop().trim(); const b64 = btoa(file);
-    const link = `${location.origin}${location.pathname.replace(/[^/]+$/, '')}ver.html?catbox=${b64}`;
-    prompt('Link oculto Catbox (cópialo):', link);
+    const json = exportarJSONLiviano();
+    if (!json) return;
+    try {
+      const blob = new Blob([JSON.stringify(json)], { type: 'application/json' });
+      const fd = new FormData();
+      fd.append('reqtype', 'fileupload');
+      fd.append('fileToUpload', blob, 'asign.json');
+      const r = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd });
+      const url = (await r.text()).trim();
+      if (!r.ok || !/^https:\/\/[^\s]+\.[a-z0-9]+$/i.test(url)) {
+        alert('Catbox no aceptó el archivo' + (r.ok ? '' : ' (error ' + r.status + ')') + '. No se generó ningún enlace.');
+        return;
+      }
+      const file = url.split('/').pop();
+      const b64 = btoa(file);
+      const link = `${location.origin}${location.pathname.replace(/[^/]+$/, '')}ver.html?catbox=${b64}`;
+      prompt('Link oculto Catbox (cópialo):', link);
+    } catch (e) {
+      alert('No se pudo conectar con Catbox. Revisa tu conexión e inténtalo otra vez.');
+    }
   });
 }
 function compartirJsonbin() {
+  const CLAVE_JSONBIN = '$2a$10$X...TU_KEY...';
+  if (CLAVE_JSONBIN.includes('TU_KEY')) {
+    alert('JsonBin no está configurado: falta la clave. No se envió ningún dato.');
+    return;
+  }
   conGuardarNombres(async () => {
-    const json = exportarJSONLiviano(); if (!json) return;
-    const r = await fetch('https://api.jsonbin.io/v3/b', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Master-Key': '$2a$10$X...TU_KEY...' }, body: JSON.stringify(json)
-    });
-    const d = await r.json(); const id = d.metadata.id; const b64 = btoa(id);
-    const link = `${location.origin}${location.pathname.replace(/[^/]+$/, '')}ver.html?jsonbin=${b64}`;
-    prompt('Link oculto JsonBin:', link);
+    const json = exportarJSONLiviano();
+    if (!json) return;
+    try {
+      const r = await fetch('https://api.jsonbin.io/v3/b', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Master-Key': CLAVE_JSONBIN },
+        body: JSON.stringify(json)
+      });
+      const d = await r.json().catch(() => null);
+      const id = d && d.metadata && d.metadata.id;
+      if (!r.ok || !id) {
+        alert('JsonBin no aceptó los datos' + (r.ok ? '' : ' (error ' + r.status + ')') + '. No se generó ningún enlace.');
+        return;
+      }
+      const b64 = btoa(id);
+      const link = `${location.origin}${location.pathname.replace(/[^/]+$/, '')}ver.html?jsonbin=${b64}`;
+      prompt('Link oculto JsonBin:', link);
+    } catch (e) {
+      alert('No se pudo conectar con JsonBin. Revisa tu conexión e inténtalo otra vez.');
+    }
   });
 }
 
